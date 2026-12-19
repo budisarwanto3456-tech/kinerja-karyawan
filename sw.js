@@ -1,5 +1,5 @@
 // Only public static assets are cached; no authenticated content or API calls.
-const CACHE='hrph-static-v06';
+const CACHE='hrph-static-v07';
 const ASSETS=new Set(['style.css','live.css','live.js','onboarding.webp','logo.svg','logo-192.png','logo-512.png','manifest.webmanifest']);
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('hrph-static-')&&k!==CACHE)await caches.delete(k);await self.clients.claim()})()));
