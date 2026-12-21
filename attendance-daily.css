@@ -1,0 +1,23 @@
+.daily-tabs,.daily-filters,.daily-pagination{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;margin:0 0 1rem}
+.daily-tabs .btn{min-height:40px}
+.daily-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:1rem}
+.daily-stats .card{min-width:0}
+.daily-card{min-width:0;max-width:100%}
+.daily-filters label{display:grid;gap:.35rem;min-width:140px;font-size:.8rem;color:var(--muted)}
+.daily-filters label:first-child{flex:1;min-width:200px}
+.daily-filters .select,.daily-filters .field{width:100%}
+.daily-scroll{width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--border,#cfdaea);border-radius:10px}
+.daily-table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:12px;white-space:nowrap}
+.daily-table th,.daily-table td{padding:11px 12px;border-bottom:1px solid var(--border,#cfdaea);vertical-align:middle}
+.daily-table th{font-weight:650;background:rgba(100,120,150,.09);color:inherit}
+.daily-table tr:last-child td{border-bottom:0}
+.daily-table td small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+.daily-table th:nth-child(2),.daily-table td:nth-child(2){white-space:normal;min-width:175px}
+.daily-table tbody tr:hover{background:rgba(100,120,150,.06)}
+.daily-status{font-size:11px;border-radius:6px;padding:4px 7px;background:rgba(180,125,30,.12);color:inherit}
+.daily-status.ok{background:rgba(36,151,107,.14)}
+.daily-pagination{margin:12px 0 0;justify-content:flex-end}
+.daily-pagination span{margin-right:auto;color:var(--muted);font-size:12px}
+#daily-preview{margin-top:15px}#daily-preview label{display:grid;gap:6px;margin:10px 0}#daily-preview .daily-scroll{margin:12px 0}
+#daily-preview details{max-height:240px;overflow:auto}
+@media(max-width:720px){.daily-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.daily-filters label{flex:1;min-width:135px}.daily-filters label:first-child{min-width:100%}.daily-table td,.daily-table th{padding:9px}.daily-tabs .btn{flex:1;min-width:0;font-size:11px;padding:8px}.daily-pagination{justify-content:flex-start}}
