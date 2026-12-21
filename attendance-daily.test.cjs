@@ -35,3 +35,24 @@ test('eligible dates and scope enforced for native and manual',()=>{
  const p=D.parse([h,['2000','Another Employee','01/11/2026 08.00.00','in']],late,companies,'2026-11');assert.equal(p.result.length,0);assert.equal(p.error.length,1);
  const r=D.parse([D.headers,['CV A','2000','Another Employee','2026-11-01','08:00','16:00','hadir','']],employees,companies,'2026-11');assert.equal(r.error.length,1);
 });
+
+test('automatic attendance boundaries, duplicate scans, both missing sides and compact presentation',()=>{
+ const cases=[
+  [['08:00:00','16:00:00'],['08:00:00','16:00:00','hadir'],['0 mnt','0 mnt']],
+  [['08:15:00','16:30:00','08:15:00'],['08:15:00','16:30:00','hadir'],['15 mnt','30 mnt']],
+  [['12:00:00','12:00:01'],['12:00:00','12:00:01','hadir'],['240 mnt','0 mnt']],
+  [['08:00:01','16:00:01'],['08:00:01','16:00:01','hadir'],['<1 mnt','<1 mnt']],
+  [['07:30:00'],['07:30:00',null,'belum_direkonsiliasi'],['0 mnt','—']],
+  [['16:20:00'],[null,'16:20:00','belum_direkonsiliasi'],['—','20 mnt']]
+ ];
+ for(const [scans,expected,minutes] of cases){
+  const r=D.scanPair(scans), m=D.metric(r);
+  assert.deepEqual([r.clock_in,r.clock_out,r.status],expected);
+  assert.equal(r.scans.length,new Set(scans).size);
+  assert.deepEqual([D.displayMinutes(m.late,m.lateFlag),D.displayMinutes(m.overtime,!!r.clock_out&&r.clock_out>'16:00:00')],minutes);
+ }
+ assert.equal(D.statusLabel('belum_direkonsiliasi'),'Periksa HRD');
+ assert.equal(D.displayDate('2026-11-01'),'01/11/2026');
+ assert.equal(D.displayTime('08:00:00'),'08.00');
+ assert.equal(D.displayTime(null),'—');
+});
