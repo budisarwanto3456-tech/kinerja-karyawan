@@ -80,7 +80,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await check('single-month CSV auto-detects period and displays rows after saving',async()=>{
   await preview('ID,Nama,Waktu Absensi,Status\nE1,TEST ONE,02/01/2027 08.00.00,in');
   await wait('#daily-commit');assert((await page.locator('#daily-preview h3').innerText()).includes('2027-01'));
-  await page.locator('#daily-commit').click();await page.locator('.daily-card tbody tr').waitFor();
+  await page.locator('#daily-commit').click();await page.locator('.daily-card tbody').getByText('02/01/2027',{exact:true}).waitFor();
   assert.equal(await page.locator('#month').inputValue(),'2027-01');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
  });
 
