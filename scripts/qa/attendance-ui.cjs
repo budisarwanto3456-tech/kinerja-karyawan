@@ -84,15 +84,22 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.equal(await page.locator('#month').inputValue(),'2027-01');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
  });
 
- await check('welcome splash repeats on reload; PWA manifest and install action available',async()=>{
-  await page.reload();await wait('.welcome-splash');await wait('.daily-table');
+ await check('welcome splash repeats before login; PWA manifest and install action available',async()=>{
+  const loginPage=await browser.newPage({viewport:{width:1280,height:800}});
+  await loginPage.route('**/*',async route=>{
+   const url=new URL(route.request().url());
+   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'application/javascript',body:`window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:null}}),onAuthStateChange:()=>{}}})};`});
+   if(url.hostname!=='local.test')return route.abort();
+   const path=url.pathname.slice(1)||'index.html';if(fs.existsSync(path)&&fs.statSync(path).isFile()){const ext=path.split('.').pop();return route.fulfill({contentType:({html:'text/html',js:'application/javascript',css:'text/css',webmanifest:'application/manifest+json'})[ext]||'application/octet-stream',body:fs.readFileSync(path)})}return route.fulfill({status:404,body:''});
+  });
+  await loginPage.goto('http://local.test/');await loginPage.locator('.welcome-splash').waitFor();await loginPage.locator('#login').waitFor();
+  await loginPage.reload();await loginPage.locator('.welcome-splash').waitFor();await loginPage.locator('#login').waitFor();
   const manifest=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8'));assert.equal(manifest.display,'standalone');assert.equal(manifest.icons.length,2);
-  assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'./manifest.webmanifest');
-  await page.locator('[data-action=nav][data-id=settings]').first().click();
-  await page.getByRole('button',{name:'Pasang aplikasi',exact:true}).click();await page.getByRole('dialog',{name:'Pasang aplikasi'}).waitFor();await page.getByRole('button',{name:'Tutup',exact:true}).click();
-  await page.evaluate(()=>{const e=new Event('beforeinstallprompt',{cancelable:true});e.prompt=async()=>{window.__pwaPromptCalled=true};e.userChoice=Promise.resolve({outcome:'accepted'});window.dispatchEvent(e)});
-  await page.getByRole('button',{name:'Pasang aplikasi',exact:true}).click();assert.equal(await page.evaluate(()=>window.__pwaPromptCalled),true);
-  await page.locator('[data-action=nav][data-id=attendance]').first().click();await wait('.daily-table');
+  assert.equal(await loginPage.locator('link[rel=manifest]').getAttribute('href'),'./manifest.webmanifest');
+  await loginPage.getByRole('button',{name:'Pasang aplikasi',exact:true}).click();await loginPage.getByRole('dialog',{name:'Pasang aplikasi'}).waitFor();await loginPage.getByRole('button',{name:'Tutup',exact:true}).click();
+  await loginPage.evaluate(()=>{const e=new Event('beforeinstallprompt',{cancelable:true});e.prompt=async()=>{window.__pwaPromptCalled=true};e.userChoice=Promise.resolve({outcome:'accepted'});window.dispatchEvent(e)});
+  await loginPage.getByRole('button',{name:'Pasang aplikasi',exact:true}).click();assert.equal(await loginPage.evaluate(()=>window.__pwaPromptCalled),true);
+  await loginPage.close();
  });
  await check('mobile viewport does not overflow whole page',async()=>{await page.setViewportSize({width:390,height:844});const w=await page.evaluate(()=>({page:document.documentElement.scrollWidth,viewport:innerWidth,table:document.querySelector('.daily-scroll').scrollWidth,container:document.querySelector('.daily-scroll').clientWidth}));console.log('VIEWPORT',w);assert(w.page<=w.viewport+1);assert(w.table>w.container)});
  assert.deepEqual(errors,[]);
