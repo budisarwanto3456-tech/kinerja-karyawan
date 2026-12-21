@@ -21,6 +21,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.exposeFunction('__testRpc',async(n,p)=>{
   try{if(n==='attendance_daily_identities')return {data:await query('select * from public.attendance_daily_identities()'),error:null};
    if(n==='save_attendance_daily')return {data:(await query('select public.save_attendance_daily($1::jsonb) as n',[JSON.stringify(p.p_rows)]))[0].n,error:null};
+   if(n==='hr_save_overtime_entry')return {data:(await query('select public.hr_save_overtime_entry($1::uuid,$2::uuid,$3::int,$4::uuid,$5::uuid,$6::date,$7::text,$8::text,$9::numeric,$10::numeric,$11::text,$12::text) as id',[p.p_company,p.p_id,p.p_expected,p.p_employee,p.p_rate_id,p.p_date,p.p_description,p.p_unit,p.p_quantity,p.p_rate,p.p_status,p.p_notes]))[0].id,error:null};
    throw Error('Unexpected RPC '+n)
   }catch(e){return {data:null,error:{message:e.message}}}
  });
@@ -114,6 +115,37 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.getByRole('button',{name:'Reset filter'}).click();assert.equal(await page.locator('.assessment-card tbody tr').count(),2);
   const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh detail',exact:true}).click();const exportFile=await downloading;assert.equal(exportFile.suggestedFilename(),'penilaian-bulanan-2027-01.csv');
   assert(fs.readFileSync(await exportFile.path(),'utf8').includes('TEST ONE'));
+  await page.locator('[data-action=nav][data-id=attendance]').first().click();await wait('.daily-card');
+ });
+ await check('overtime pulls live attendance across months, flags incomplete scans, no payment created',async()=>{
+  await page.locator('[data-action=nav][data-id=overtime]').first().click();await wait('.overtime-card');
+  await page.locator('#ot-from').fill('2026-12-03');await page.locator('#ot-to').fill('2027-01-02');
+  await page.locator('.overtime-card tbody').getByText('03/12/2026',{exact:true}).waitFor();
+  assert.equal(await page.locator('.overtime-card tbody tr').count(),2);
+  assert(await page.locator('.overtime-card tbody tr').filter({hasText:'03/12/2026'}).getByText('30 mnt',{exact:true}).isVisible());
+  assert(await page.locator('.overtime-card tbody tr').filter({hasText:'06/12/2026'}).getByText('Periksa HRD',{exact:true}).isVisible());
+  assert.equal((await query('select count(*)::int as n from public.overtime_entries'))[0].n,0);
+  await page.locator('#ot-employee').selectOption(e2);assert.equal(await page.locator('.overtime-card tbody tr').count(),0);
+  await page.locator('#ot-employee').selectOption(e1);assert.equal(await page.locator('.overtime-card tbody tr').count(),2);
+  const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh detail',exact:true}).click();const file=await dl;assert(fs.readFileSync(await file.path(),'utf8').includes('1800'));
+ });
+ await check('overtime source prefill and payment requires explicit save; duplicate hourly record not offered',async()=>{
+  await page.locator('.overtime-card').getByRole('button',{name:'Catat lembur',exact:true}).click();await wait('#overtimeform');
+  assert.equal(await page.locator('#overtimeform [name=quantity]').inputValue(),'0.5');assert.equal(await page.locator('#overtimeform [name=date]').inputValue(),'2026-12-03');
+  assert.equal(await page.locator('#overtimeform [name=employee]').inputValue(),e1);
+  await page.locator('#overtimeform [name=rate]').fill('20000');
+  await page.getByRole('button',{name:'Simpan catatan',exact:true}).click();
+  await page.locator('.overtime-card tbody').getByText('Lembur dari absensi',{exact:true}).waitFor();
+  assert.equal((await query('select count(*)::int as n from public.overtime_entries'))[0].n,1);
+  await page.getByRole('tab',{name:'Lembur dari absensi',exact:true}).click();
+  assert(await page.locator('.overtime-card tbody').getByText('Ada catatan jam',{exact:true}).isVisible());
+  assert.equal(await page.locator('.overtime-card').getByRole('button',{name:'Catat lembur',exact:true}).count(),0);
+  await page.locator('.overtime-card').getByRole('button',{name:'Lihat catatan',exact:true}).click();
+  await page.locator('.overtime-card tbody').getByText('Lembur dari absensi',{exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Borongan',exact:true}).click();assert.equal(await page.locator('.overtime-card tbody tr').count(),0);
+  await page.getByRole('button',{name:'Tambah catatan',exact:true}).click();await wait('#overtimeform');
+  assert.equal(await page.locator('#overtimeform [name=unit]').inputValue(),'piece');
+  await page.getByRole('button',{name:'Batal',exact:true}).click();
   await page.locator('[data-action=nav][data-id=attendance]').first().click();await wait('.daily-card');
  });
  await check('welcome splash repeats before login; PWA manifest and install action available',async()=>{
