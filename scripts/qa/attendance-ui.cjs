@@ -31,14 +31,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'application/javascript',body:`
  class Query {constructor(t){this.table=t;this.cols='*';this.filters=[];this.sort=[];this.limits=null;}select(c){this.cols=c||'*';return this}eq(k,v){this.filters.push(['eq',k,v]);return this}gte(k,v){this.filters.push(['gte',k,v]);return this}lt(k,v){this.filters.push(['lt',k,v]);return this}in(k,v){this.filters.push(['in',k,v]);return this}order(k,o={}){this.sort.push([k,o.ascending!==false]);return this}range(a,b){this.limits=[a,b];return this}then(resolve,reject){return window.__testSelect({table:this.table,cols:this.cols,filters:this.filters,sort:this.sort,range:this.limits}).then(resolve,reject)}}
  window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{}}}),getUser:async()=>({data:{user:{id:'${owner}'}}}),onAuthStateChange:()=>{},signOut:async()=>({})},from:t=>new Query(t),rpc:(n,p)=>window.__testRpc(n,p)})};
- sessionStorage.setItem('hrph-welcome-v08','1');
+
  `});
  if(url.hostname!=='local.test')return route.abort();
  const path=url.pathname.slice(1)||'index.html';if(fs.existsSync(path)&&fs.statSync(path).isFile()){const ext=path.split('.').pop();return route.fulfill({contentType:({html:'text/html',js:'application/javascript',css:'text/css',webmanifest:'application/manifest+json'})[ext]||'application/octet-stream',body:fs.readFileSync(path)})}return route.fulfill({status:404,body:''});
  });
  const wait=async(sel)=>page.locator(sel).waitFor({timeout:10000});
  const check=async(label,fn)=>{await fn();console.log('UI PASS',label)};
- await page.goto('http://local.test/?page=attendance');try{await wait('.daily-table')}catch(e){console.log('BODY',await page.locator('body').innerText());throw e}
+ await page.goto('http://local.test/?page=attendance');await wait('.welcome-splash');try{await wait('.daily-table')}catch(e){console.log('BODY',await page.locator('body').innerText());throw e}
  await check('initial daily table + empty state',async()=>{assert(await page.getByText('Belum ada catatan harian.',{exact:false}).isVisible())});
  const csv='ID,Nama,Waktu Absensi,Status\n123,Unknown,03/12/2026 08.00.00,in\n123,Unknown,03/12/2026 16.30.00,out';
  const preview=async(csv)=>{await page.getByRole('button',{name:'Impor CSV mesin'}).click();await wait('#daily-import-form');await page.locator('input[type=file]').setInputFiles({name:'test.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await page.getByRole('button',{name:'Pratinjau',exact:true}).click();await wait('#daily-preview h3')};
@@ -64,10 +64,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.equal(await page.locator('.daily-card tbody tr').count(),2);
   assert.deepEqual((await page.locator('.daily-card tbody tr').first().locator('td').allTextContents()).slice(3,9),['05/12/2026','08.15','—','Periksa HRD','15 mnt','—']);
   assert.deepEqual((await page.locator('.daily-card tbody tr').nth(1).locator('td').allTextContents()).slice(3,9),['06/12/2026','—','16.30','Periksa HRD','—','30 mnt']);
-  await page.locator('#daily-date').fill('2026-12-05');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
+  await page.locator('#daily-from').fill('2026-12-05');await page.locator('#daily-to').fill('2026-12-05');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
   await page.locator('#daily-employee').selectOption(e2);assert.equal(await page.locator('.daily-card tbody tr').count(),0);
   await page.locator('#daily-employee').selectOption(e1);assert.equal(await page.locator('.daily-card tbody tr').count(),1);
-  await page.locator('#daily-employee').selectOption('');await page.locator('#daily-date').fill('');await page.locator('#daily-status').selectOption('');
+  await page.locator('#daily-to').fill('2026-12-06');assert.equal(await page.locator('.daily-card tbody tr').count(),2);await page.getByRole('button',{name:'Reset filter'}).click();
   assert.equal(await page.locator('.daily-card tbody tr').count(),3);
  });
  await check('unified views filter the same rows; old recap and device tab absent',async()=>{
@@ -84,6 +84,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.equal(await page.locator('#month').inputValue(),'2027-01');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
  });
 
+ await check('welcome splash repeats on reload; PWA manifest and install action available',async()=>{
+  await page.reload();await wait('.welcome-splash');await wait('.daily-table');
+  const manifest=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8'));assert.equal(manifest.display,'standalone');assert.equal(manifest.icons.length,2);
+  assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'./manifest.webmanifest');
+  await page.locator('[data-action=nav][data-id=settings]').first().click();
+  await page.getByRole('button',{name:'Pasang aplikasi',exact:true}).click();await page.getByRole('dialog',{name:'Pasang aplikasi'}).waitFor();await page.getByRole('button',{name:'Tutup',exact:true}).click();
+  await page.evaluate(()=>{const e=new Event('beforeinstallprompt',{cancelable:true});e.prompt=async()=>{window.__pwaPromptCalled=true};e.userChoice=Promise.resolve({outcome:'accepted'});window.dispatchEvent(e)});
+  await page.getByRole('button',{name:'Pasang aplikasi',exact:true}).click();assert.equal(await page.evaluate(()=>window.__pwaPromptCalled),true);
+  await page.locator('[data-action=nav][data-id=attendance]').first().click();await wait('.daily-table');
+ });
  await check('mobile viewport does not overflow whole page',async()=>{await page.setViewportSize({width:390,height:844});const w=await page.evaluate(()=>({page:document.documentElement.scrollWidth,viewport:innerWidth,table:document.querySelector('.daily-scroll').scrollWidth,container:document.querySelector('.daily-scroll').clientWidth}));console.log('VIEWPORT',w);assert(w.page<=w.viewport+1);assert(w.table>w.container)});
  assert.deepEqual(errors,[]);
  await browser.close();await db.close();
