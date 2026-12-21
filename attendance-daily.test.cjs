@@ -56,3 +56,16 @@ test('automatic attendance boundaries, duplicate scans, both missing sides and c
  assert.equal(D.displayTime('08:00:00'),'08.00');
  assert.equal(D.displayTime(null),'—');
 });
+
+test('daily, weekly and monthly rekap share records and clip weeks to the selected month',()=>{
+ const rows=['2026-11-30','2026-12-01','2026-12-06','2026-12-07','2026-12-31','2027-01-01'].map(work_date=>({work_date}));
+ assert.deepEqual(D.periodRange('2026-12','weekly','2026-12-01'),['2026-12-01','2026-12-07']);
+ assert.deepEqual(D.periodRange('2026-12','weekly','2026-12-31'),['2026-12-28','2027-01-01']);
+ assert.deepEqual(D.periodRows(rows,'2026-12','daily','2026-12-06').map(r=>r.work_date),['2026-12-06']);
+ assert.equal(D.periodRows(rows,'2026-12','weekly','2026-12-01').length,2);
+ assert.equal(D.periodRows(rows,'2026-12','monthly','').length,4);
+});
+test('CSV period detection reads native dates and ignores blank template rows',()=>{
+ assert.deepEqual(D.csvPeriods([['ID','Nama','Waktu Absensi'],['1','Demo','01/11/2026 08.00.00'],['1','Demo','01/12/2026 08.00.00']]),['2026-11','2026-12']);
+ assert.deepEqual(D.csvPeriods([D.headers,['Demo','1','Demo','2026-11-01','','','',''],['Demo','1','Demo','2026-12-02','','','izin','']]),['2026-12']);
+});

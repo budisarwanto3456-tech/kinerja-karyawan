@@ -70,7 +70,20 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   await page.locator('#daily-employee').selectOption('');await page.locator('#daily-date').fill('');await page.locator('#daily-status').selectOption('');
   assert.equal(await page.locator('.daily-card tbody tr').count(),3);
  });
- await check('legacy monthly and device tabs render',async()=>{await page.getByRole('tab',{name:'Rekap bulanan lama'}).click();assert(await page.getByText('Rekap versi lama tetap terpisah',{exact:false}).isVisible());assert(await page.getByRole('button',{name:'Unduh PDF',exact:true}).isVisible());await page.getByRole('tab',{name:'Perangkat & mapping'}).click();await page.getByRole('tab',{name:'Detail harian'}).click();await wait('.daily-table')});
+ await check('unified views filter the same rows; old recap and device tab absent',async()=>{
+  assert.equal(await page.getByRole('tab',{name:'Rekap bulanan lama'}).count(),0);
+  assert.equal(await page.getByRole('tab',{name:'Perangkat & mapping'}).count(),0);
+  await page.getByRole('tab',{name:'Harian',exact:true}).click();await page.locator('#daily-anchor').fill('2026-12-05');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
+  await page.getByRole('tab',{name:'Pekanan',exact:true}).click();assert.equal(await page.locator('.daily-card tbody tr').count(),3);
+  await page.getByRole('tab',{name:'Bulanan',exact:true}).click();assert.equal(await page.locator('.daily-card tbody tr').count(),3);
+ });
+ await check('single-month CSV auto-detects period and displays rows after saving',async()=>{
+  await preview('ID,Nama,Waktu Absensi,Status\nE1,TEST ONE,02/01/2027 08.00.00,in');
+  await wait('#daily-commit');assert((await page.locator('#daily-preview h3').innerText()).includes('2027-01'));
+  await page.locator('#daily-commit').click();await page.locator('.daily-card tbody').getByText('02/01/2027',{exact:true}).waitFor();
+  assert.equal(await page.locator('#month').inputValue(),'2027-01');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
+ });
+
  await check('mobile viewport does not overflow whole page',async()=>{await page.setViewportSize({width:390,height:844});const w=await page.evaluate(()=>({page:document.documentElement.scrollWidth,viewport:innerWidth,table:document.querySelector('.daily-scroll').scrollWidth,container:document.querySelector('.daily-scroll').clientWidth}));console.log('VIEWPORT',w);assert(w.page<=w.viewport+1);assert(w.table>w.container)});
  assert.deepEqual(errors,[]);
  await browser.close();await db.close();
