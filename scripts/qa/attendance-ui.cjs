@@ -1,0 +1,56 @@
+const { chromium }=require('playwright');
+const fs=require('node:fs'),assert=require('node:assert/strict');
+(async()=>{
+ const {db,query,setUser,owner,c1,c2,e1,e2}=await require('./db-setup.cjs')();
+ await setUser(owner);
+ const bundled=require('@sparticuz/chromium').default; const browser=await chromium.launch({executablePath:await bundled.executablePath(),headless:true,args:bundled.args});
+ const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=[];
+ await page.clock.setFixedTime(new Date('2026-12-21T07:00:00Z'));
+ // Test-only adapter: browser invokes the real SQL/RPCs under the authenticated
+ // PostgreSQL role in an in-memory database. No production credentials or URLs.
+ const ident=x=>{if(!/^[a-z_][a-z0-9_]*$/.test(x))throw Error('Invalid identifier');return '"'+x+'"'};
+ await page.exposeFunction('__testSelect',async({table,cols,filters,sort,range})=>{
+  try{let params=[],qs=[];
+   for(const [op,k,v] of filters){const col=ident(k);if(op==='in'){params.push(v);qs.push(col+'::text = any($'+params.length+'::text[])')}else{params.push(v);qs.push(col+({eq:'=',gte:'>=',lt:'<'})[op]+'$'+params.length)}}
+   const select=cols==='*'?'*':cols.split(',').map(ident).join(',');
+   let sql='select '+select+' from public.'+ident(table)+(qs.length?' where '+qs.join(' and '):'')+(sort.length?' order by '+sort.map(([k,asc])=>ident(k)+(asc?' asc':' desc')).join(','):'')+(range?' offset '+Number(range[0])+' limit '+(Number(range[1])-Number(range[0])+1):'');
+   const rows=await query('select to_jsonb(t) as row from ('+sql+') t',params);
+   return {data:rows.map(r=>r.row),error:null}
+  }catch(e){return {data:null,error:{message:e.message}}}
+ });
+ await page.exposeFunction('__testRpc',async(n,p)=>{
+  try{if(n==='attendance_daily_identities')return {data:await query('select * from public.attendance_daily_identities()'),error:null};
+   if(n==='save_attendance_daily')return {data:(await query('select public.save_attendance_daily($1::jsonb) as n',[JSON.stringify(p.p_rows)]))[0].n,error:null};
+   throw Error('Unexpected RPC '+n)
+  }catch(e){return {data:null,error:{message:e.message}}}
+ });
+ page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});
+ // Intercept every request; no real Supabase or external network.
+ await page.route('**/*',async route=>{
+ const url=new URL(route.request().url());
+ if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'application/javascript',body:`
+ class Query {constructor(t){this.table=t;this.cols='*';this.filters=[];this.sort=[];this.limits=null;}select(c){this.cols=c||'*';return this}eq(k,v){this.filters.push(['eq',k,v]);return this}gte(k,v){this.filters.push(['gte',k,v]);return this}lt(k,v){this.filters.push(['lt',k,v]);return this}in(k,v){this.filters.push(['in',k,v]);return this}order(k,o={}){this.sort.push([k,o.ascending!==false]);return this}range(a,b){this.limits=[a,b];return this}then(resolve,reject){return window.__testSelect({table:this.table,cols:this.cols,filters:this.filters,sort:this.sort,range:this.limits}).then(resolve,reject)}}
+ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{}}}),getUser:async()=>({data:{user:{id:'${owner}'}}}),onAuthStateChange:()=>{},signOut:async()=>({})},from:t=>new Query(t),rpc:(n,p)=>window.__testRpc(n,p)})};
+ sessionStorage.setItem('hrph-welcome-v08','1');
+ `});
+ if(url.hostname!=='local.test')return route.abort();
+ const path=url.pathname.slice(1)||'index.html';if(fs.existsSync(path)&&fs.statSync(path).isFile()){const ext=path.split('.').pop();return route.fulfill({contentType:({html:'text/html',js:'application/javascript',css:'text/css',webmanifest:'application/manifest+json'})[ext]||'application/octet-stream',body:fs.readFileSync(path)})}return route.fulfill({status:404,body:''});
+ });
+ const wait=async(sel)=>page.locator(sel).waitFor({timeout:10000});
+ const check=async(label,fn)=>{await fn();console.log('UI PASS',label)};
+ await page.goto('http://local.test/?page=attendance');try{await wait('.daily-table')}catch(e){console.log('BODY',await page.locator('body').innerText());throw e}
+ await check('initial daily table + empty state',async()=>{assert(await page.getByText('Belum ada catatan harian.',{exact:false}).isVisible())});
+ const csv='ID,Nama,Waktu Absensi,Status\n123,Unknown,03/12/2026 08.00.00,in\n123,Unknown,03/12/2026 16.30.00,out';
+ const preview=async(csv)=>{await page.getByRole('button',{name:'Impor CSV mesin'}).click();await wait('#daily-import-form');await page.locator('input[type=file]').setInputFiles({name:'test.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await page.getByRole('button',{name:'Pratinjau',exact:true}).click();await wait('#daily-preview h3')};
+ await check('unknown machine identity requires mapping before save',async()=>{await preview(csv);assert.equal(await page.locator('#daily-commit').count(),0);await page.locator('.daily-map').selectOption(e1);await wait('#daily-commit');assert(await page.locator('#daily-preview').getByText('08:00:00').isVisible());await page.locator('#daily-commit').click();await page.locator('.daily-card tbody tr').waitFor()});
+ await check('daily table after import shows one row',async()=>{assert.equal(await page.locator('.daily-card tbody tr').count(),1);assert(await page.locator('.daily-card tbody').getByText('TEST ONE').isVisible());assert(await page.locator('.daily-card').getByText('16:30:00').isVisible())});
+ await check('repeated import has no new rows',async()=>{await preview(csv);assert.equal(await page.locator('#daily-commit').count(),0);assert(await page.locator('#daily-preview').getByText('0 hari siap',{exact:false}).isVisible());await page.getByRole('button',{name:'Tutup',exact:true}).click()});
+ await check('changing file invalidates previous preview',async()=>{await preview('ID,Nama,Waktu Absensi,Status\nE1,TEST ONE,04/12/2026 08.00.00,in');await wait('#daily-commit');await page.locator('input[type=file]').setInputFiles({name:'other.csv',mimeType:'text/csv',buffer:Buffer.from('invalid')});assert.equal(await page.locator('#daily-commit').count(),0);await page.getByRole('button',{name:'Tutup',exact:true}).click()});
+ await check('manual correction persisted',async()=>{await page.locator('.daily-card').getByRole('button',{name:'Edit',exact:true}).click();await wait('#daily-edit-form');await page.locator('[name=clockin]').fill('08:10:00');await page.locator('[name=notes]').fill('Synthetic correction');await page.getByRole('button',{name:'Simpan',exact:true}).click();await page.locator('.daily-card').getByText('08:10:00').waitFor()});
+ await check('manual correction protected against reimport',async()=>{await preview(csv);assert.equal(await page.locator('#daily-commit').count(),0);assert(await page.locator('#daily-preview').getByText('1 hari koreksi manual dilindungi',{exact:false}).isVisible());await page.getByRole('button',{name:'Tutup',exact:true}).click()});
+ await check('company scope filters records',async()=>{await page.locator('#scope').selectOption(c2);await wait('.daily-card');assert.equal(await page.locator('.daily-card tbody tr').count(),0);await page.locator('#scope').selectOption('all');await page.locator('.daily-card tbody tr').waitFor()});
+ await check('legacy monthly and device tabs render',async()=>{await page.getByRole('tab',{name:'Rekap bulanan lama'}).click();assert(await page.getByText('Rekap versi lama tetap terpisah',{exact:false}).isVisible());assert(await page.getByRole('button',{name:'Unduh PDF',exact:true}).isVisible());await page.getByRole('tab',{name:'Perangkat & mapping'}).click();await page.getByRole('tab',{name:'Detail harian'}).click();await wait('.daily-table')});
+ await check('mobile viewport does not overflow whole page',async()=>{await page.setViewportSize({width:390,height:844});const w=await page.evaluate(()=>({page:document.documentElement.scrollWidth,viewport:innerWidth,table:document.querySelector('.daily-scroll').scrollWidth,container:document.querySelector('.daily-scroll').clientWidth}));console.log('VIEWPORT',w);assert(w.page<=w.viewport+1);assert(w.table>w.container)});
+ assert.deepEqual(errors,[]);
+ await browser.close();await db.close();
+})().catch(e=>{console.error(e);process.exit(1)});
