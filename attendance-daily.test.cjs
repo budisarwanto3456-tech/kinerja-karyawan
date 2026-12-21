@@ -69,3 +69,12 @@ test('CSV period detection reads native dates and ignores blank template rows',(
  assert.deepEqual(D.csvPeriods([['ID','Nama','Waktu Absensi'],['1','Demo','01/11/2026 08.00.00'],['1','Demo','01/12/2026 08.00.00']]),['2026-11','2026-12']);
  assert.deepEqual(D.csvPeriods([D.headers,['Demo','1','Demo','2026-11-01','','','',''],['Demo','1','Demo','2026-12-02','','','izin','']]),['2026-12']);
 });
+
+test('custom attendance dates span month and year boundaries, inclusive end',()=>{
+ assert.deepEqual(D.customRange('2026-12','monthly','','2026-11-25','2026-12-21'),['2026-11-25','2026-12-22']);
+ assert.deepEqual(D.customRange('2027-01','monthly','','2026-12-31','2027-01-01'),['2026-12-31','2027-01-02']);
+ assert.deepEqual(D.customRange('2026-12','monthly','','','2026-11-25'),['2026-11-25','2026-11-26']);
+ assert.deepEqual(D.customRange('2026-12','monthly','','2027-01-02',''),['2027-01-02','2027-01-03']);
+ assert.throws(()=>D.customRange('2026-12','monthly','','2026-12-24','2026-12-21'),/terbalik/);
+ assert.deepEqual(D.customRange('2026-12','monthly','','',''),['2026-12-01','2027-01-01']);
+});

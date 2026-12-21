@@ -40,3 +40,6 @@
 .daily-filters button{align-self:flex-end;min-height:40px}
 .pwa-install{margin-top:12px;width:100%;justify-content:center}
 @media(max-width:480px){.daily-filters label{min-width:120px}.daily-filters label:first-child{min-width:100%}.daily-filters button{flex:1}}
+
+.assessment-card .daily-table td:nth-child(4),.assessment-card .daily-table td:nth-child(5){white-space:normal;min-width:120px}
+.assessment-card .daily-table td:nth-child(3){min-width:65px;white-space:nowrap}

@@ -84,6 +84,38 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert.equal(await page.locator('#month').inputValue(),'2027-01');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
  });
 
+ await check('cross-year range includes both months, can edit prior month, protects manual correction',async()=>{
+  await page.locator('#daily-from').fill('2026-12-03');
+  await page.locator('#daily-to').fill('2027-01-02');
+  await page.locator('.daily-card tbody').getByText('03/12/2026',{exact:true}).waitFor();
+  assert.equal(await page.locator('.daily-card tbody tr').count(),4);
+  assert(await page.locator('.daily-card tbody').getByText('02/01/2027',{exact:true}).isVisible());
+  const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh detail',exact:true}).click();const download=await downloaded;assert.equal(download.suggestedFilename(),'detail-absensi-2026-12-03_2027-01-02.csv');
+  const csv=fs.readFileSync(await download.path(),'utf8');assert(csv.includes('2026-12-03')&&csv.includes('2027-01-02'));
+  await page.locator('.daily-card tbody tr').filter({hasText:'03/12/2026'}).getByRole('button',{name:'Edit',exact:true}).click();
+  await page.locator('[name=notes]').fill('Corrected across months');await page.getByRole('button',{name:'Simpan',exact:true}).click();await wait('.daily-card');
+  assert.equal(await page.locator('.daily-card tbody tr').count(),4);
+  await page.locator('#daily-from').fill('2026-12-05');await wait('.daily-card');assert.equal(await page.locator('.daily-card tbody tr').count(),3);
+  await preview('ID,Nama,Waktu Absensi,Status\nE1,TEST ONE,03/12/2026 08.00.00,in');
+  assert(await page.locator('#daily-preview').getByText('1 hari koreksi manual dilindungi',{exact:false}).isVisible());await page.getByRole('button',{name:'Tutup',exact:true}).click();
+  await page.getByRole('button',{name:'Reset filter'}).click();await wait('.daily-card');assert.equal(await page.locator('.daily-card tbody tr').count(),1);
+ });
+ await check('assessment table layout, filters, CSV and existing scoring action',async()=>{
+  await page.locator('[data-action=nav][data-id=assessments]').first().click();await wait('.assessment-card');
+  // UI-only fixture in the isolated test browser, never production; test scoring presentation without changing KPI tables.
+  await page.evaluate(({e1,e2,c1,c2})=>{
+   data.employee_assignments=[{id:'test-assignment-1',employment_id:e1,company_id:c1,active:true,valid_from:'2026-12-01'},{id:'test-assignment-2',employment_id:e2,company_id:c2,active:true,valid_from:'2026-12-01'}];data.rosters=[{id:'test-roster',assignment_id:'test-assignment-1'}];data.assessments=[{roster_id:'test-roster',status:'completed',final_score:91,grade_label:'A'}];render();
+  },{e1,e2,c1,c2});
+  assert.deepEqual(await page.locator('.assessment-card th').allTextContents(),['No.','Nama','Kode','Perusahaan','Jabatan','Periode','Status','Skor','Predikat','Aksi']);
+  assert.equal(await page.locator('.assessment-card tbody tr').count(),2);
+  assert(await page.locator('.assessment-card').getByRole('button',{name:'Edit nilai'}).isVisible());
+  await page.locator('#assessment-status').selectOption('completed');assert.equal(await page.locator('.assessment-card tbody tr').count(),1);
+  await page.locator('#assessment-employee').selectOption(e2);assert.equal(await page.locator('.assessment-card tbody tr').count(),0);
+  await page.getByRole('button',{name:'Reset filter'}).click();assert.equal(await page.locator('.assessment-card tbody tr').count(),2);
+  const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh detail',exact:true}).click();const exportFile=await downloading;assert.equal(exportFile.suggestedFilename(),'penilaian-bulanan-2027-01.csv');
+  assert(fs.readFileSync(await exportFile.path(),'utf8').includes('TEST ONE'));
+  await page.locator('[data-action=nav][data-id=attendance]').first().click();await wait('.daily-card');
+ });
  await check('welcome splash repeats before login; PWA manifest and install action available',async()=>{
   const loginPage=await browser.newPage({viewport:{width:1280,height:800}});
   await loginPage.route('**/*',async route=>{
