@@ -117,6 +117,27 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   assert(fs.readFileSync(await exportFile.path(),'utf8').includes('TEST ONE'));
   await page.locator('[data-action=nav][data-id=attendance]').first().click();await wait('.daily-card');
  });
+ await check('payroll calculator uses completed scores, per-employee allowance, CSV, no duplicate employee',async()=>{
+  await page.locator('[data-action=nav][data-id=payroll]').first().click();await wait('.payroll-card');
+  await page.evaluate(({e1,e2,c1,c2})=>{
+   data.employee_assignments=[{id:'test-assignment-1',employment_id:e1,company_id:c1,active:true,valid_from:'2026-12-01'},{id:'test-assignment-2',employment_id:e2,company_id:c2,active:true,valid_from:'2026-12-01'}];data.rosters=[{id:'test-roster-1',assignment_id:'test-assignment-1'},{id:'test-roster-2',assignment_id:'test-assignment-2'}];data.assessments=[{roster_id:'test-roster-1',status:'completed',final_score:56},{roster_id:'test-roster-2',status:'draft',final_score:87}];render();
+  },{e1,e2,c1,c2});
+  assert.equal(await page.locator('.payroll-card tbody tr').count(),2);
+  const first=page.locator('[data-payroll-row="'+e1+'"]'),second=page.locator('[data-payroll-row="'+e2+'"]');
+  assert.equal(await first.locator('[data-payroll-amount]').innerText(),'Rp 168.000');assert.equal(await second.locator('[data-payroll-amount]').innerText(),'—');
+  await page.locator('#payroll-base').fill('400000');assert.equal(await first.locator('[data-payroll-amount]').innerText(),'Rp 224.000');
+  await first.locator('.payroll-override').fill('300000');assert.equal(await first.locator('[data-payroll-amount]').innerText(),'Rp 168.000');
+  await page.evaluate(()=>{data.assessments[1].status='completed';render()});assert.equal(await second.locator('[data-payroll-amount]').innerText(),'Rp 348.000');
+  await second.locator('.payroll-override').fill('300000');assert.equal(await second.locator('[data-payroll-amount]').innerText(),'Rp 261.000');
+  await page.locator('#payroll-employee').selectOption(e1);assert.equal(await page.locator('.payroll-card tbody tr').count(),1);
+  const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh CSV',exact:true}).click();const file=await downloading;const csv=fs.readFileSync(await file.path(),'utf8');assert(csv.includes('168000')&&!csv.includes('TEST TWO'));
+  await page.locator('#payroll-employee').selectOption('');
+  await page.evaluate(({e1,c1})=>{data.employee_assignments.push({id:'test-assignment-3',employment_id:e1,company_id:c1,active:true,valid_from:'2026-12-01'});render()},{e1,c1});
+  assert.equal(await page.locator('.payroll-card tbody tr').count(),2);assert.equal(await first.locator('[data-payroll-amount]').innerText(),'—');
+  await first.locator('.payroll-assignment').selectOption('test-assignment-1');assert.equal(await first.locator('[data-payroll-amount]').innerText(),'Rp 168.000');
+  assert.deepEqual(await page.evaluate(()=>[payrollAmount(300000,100),payrollAmount(300000,87),payrollAmount(300000,56),payrollAmount(300000,0),payrollAmount(300000,null),payrollAmount(300000,101)]),[300000,261000,168000,0,null,null]);
+  await page.locator('[data-action=nav][data-id=attendance]').first().click();await wait('.daily-card');
+ });
  await check('overtime pulls live attendance across months, flags incomplete scans, no payment created',async()=>{
   await page.locator('[data-action=nav][data-id=overtime]').first().click();await wait('.overtime-card');
   await page.locator('#ot-from').fill('2026-12-03');await page.locator('#ot-to').fill('2027-01-02');
