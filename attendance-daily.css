@@ -43,3 +43,12 @@
 
 .assessment-card .daily-table td:nth-child(4),.assessment-card .daily-table td:nth-child(5){white-space:normal;min-width:120px}
 .assessment-card .daily-table td:nth-child(3){min-width:65px;white-space:nowrap}
+
+.payroll-base-row{align-items:center;margin-bottom:.5rem}
+.payroll-base-row>label{max-width:320px}
+.payroll-base-row>div{flex:2;min-width:180px}
+.payroll-base-row p{margin:.35rem 0}
+.payroll-card .payroll-override{width:140px;min-width:100px}
+.payroll-card .payroll-assignment{width:170px}
+.payroll-card td[data-payroll-amount]{font-variant-numeric:tabular-nums}
+@media(max-width:480px){.payroll-base-row>label{max-width:none}}
