@@ -1,6 +1,6 @@
 // Only known public static files; no Supabase requests, auth tokens, or employee data.
-const CACHE='hrph-static-v14';
-const ASSETS=new Set(['style.css','live.css','live.js','attendance-daily.js','attendance-daily.css','onboarding.webp','brand-light.webp','brand-dark.webp','empty-work.webp','empty-question.webp','empty-empty.webp','empty-search.webp','empty-box.webp','welcome-1.webp','welcome-2.webp','welcome-3.webp','welcome-4.webp','welcome-5.webp','logo-192.png','logo-512.png','logo.svg','manifest.webmanifest']);
+const CACHE='hrph-static-v15';
+const ASSETS=new Set(['style.css','live.css','live.js','motion.js','attendance-daily.js','attendance-daily.css','onboarding.webp','brand-light.webp','brand-dark.webp','empty-work.webp','empty-question.webp','empty-empty.webp','empty-search.webp','empty-box.webp','welcome-1.webp','welcome-2.webp','welcome-3.webp','welcome-4.webp','welcome-5.webp','logo-192.png','logo-512.png','logo.svg','manifest.webmanifest']);
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('hrph-static-')&&k!==CACHE)await caches.delete(k);await self.clients.claim()})()));
 self.addEventListener('fetch',event=>{
